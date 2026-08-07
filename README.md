@@ -1,4 +1,4 @@
-# rAthena Tools
+# Garroux Tools (rAthena)
 
 A lightweight, responsive web-based administration suite for rAthena servers. 
 This tool set simplifies the management of complex YAML database files through an interactive web interface, featuring a cached item lookup system and a Barter NPC editor[cite: 1, 2].
