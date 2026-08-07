@@ -1,12 +1,16 @@
 {
   "name": "barter",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "rAthena Tools and Barter NPC Manager",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node start.js"
   },
-  "keywords": [],
+  "keywords": [
+    "rathena",
+    "barter",
+    "npc"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",

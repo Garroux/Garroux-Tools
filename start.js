@@ -4,7 +4,7 @@ const { execSync } = require('child_process');
 const readline = require('readline');
 
 // Required node packages
-const REQUIRED_PACKAGES = ['express', 'js-yaml'];
+const REQUIRED_PACKAGES = ['express', 'js-yaml', 'body-parser'];
 
 // Required item database files
 const REQUIRED_ITEM_DBS = [

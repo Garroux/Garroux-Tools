@@ -62,6 +62,9 @@ function loadYamlSafely(filePath) {
   if (!fs.existsSync(filePath)) return null;
   try {
     const rawContent = fs.readFileSync(filePath, 'utf8');
+    // Prevent js-yaml crash on empty (0-byte) files
+    if (!rawContent.trim()) return null;
+
     const sanitizedContent = sanitizeYamlContent(rawContent);
     return yaml.load(sanitizedContent, { schema: yaml.FAILSAFE_SCHEMA });
   } catch (err) {
