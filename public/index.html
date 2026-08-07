@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>rAthena Admin Tools</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    .floating-menu { position: fixed; bottom: 20px; right: 20px; z-index: 1050; }
+    .floating-btn { width: 56px; height: 56px; border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    .menu-card { position: fixed; bottom: 85px; right: 20px; width: 260px; z-index: 1049; display: none; }
+    .item-icon { width: 24px; height: 24px; vertical-align: middle; }
+    .npc-card { border-left: 4px solid #0d6efd; }
+  </style>
+</head>
+<body class="bg-light pb-5">
+
+  <main id="app-viewport" class="container my-4">
+    <div class="text-center my-5 py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2">Loading shared item database...</p>
+    </div>
+  </main>
+
+  <!-- Empty dynamic datalists -->
+  <datalist id="itemListByName"></datalist>
+  <datalist id="itemListByAegis"></datalist>
+  <datalist id="itemListById"></datalist>
+
+  <div class="floating-menu">
+    <button class="btn btn-primary floating-btn fs-4" onclick="toggleMenu()">☰</button>
+  </div>
+
+  <div id="floating-menu-card" class="card shadow-lg menu-card">
+    <div class="card-header bg-dark text-white fw-bold">rAthena Tools</div>
+    <div class="list-group list-group-flush">
+      <button class="list-group-item list-group-item-action active" onclick="loadView('barter')">Barter NPC Manager</button>
+      <button class="list-group-item list-group-item-action" onclick="loadView('npc-script')">NPC Script Generator</button>
+      <button class="list-group-item list-group-item-action" onclick="loadView('item-creator')">Item Creator</button>
+    </div>
+  </div>
+
+  <script>
+    window.itemDb = [];
+    window.itemMapByAegis = {};
+    window.itemMapByName = {};
+    window.itemMapById = {};
+
+    function toggleMenu() {
+      const card = document.getElementById('floating-menu-card');
+      card.style.display = card.style.display === 'block' ? 'none' : 'block';
+    }
+
+    async function initSharedDatabase() {
+      try {
+        const res = await fetch('/api/items');
+        window.itemDb = await res.json();
+
+        // Build fast memory lookup dictionaries without appending 60,000 DOM nodes
+        window.itemDb.forEach(item => {
+          if (item.AegisName) window.itemMapByAegis[item.AegisName] = item;
+          if (item.Name) window.itemMapByName[item.Name] = item;
+          if (item.Id) window.itemMapById[item.Id] = item;
+        });
+
+        loadView('barter');
+      } catch (err) {
+        console.error("Database initialization error:", err);
+      }
+    }
+
+    // Dynamic autocomplete helper: loads top 30 matches only on active typing
+    window.filterDatalist = function(inputEl, fieldType) {
+      const val = inputEl.value.trim().toLowerCase();
+      const listId = fieldType === 'Id' ? 'itemListById' : (fieldType === 'AegisName' ? 'itemListByAegis' : 'itemListByName');
+      const dl = document.getElementById(listId);
+      if (!dl) return;
+
+      if (val.length < 2) {
+        dl.innerHTML = '';
+        return;
+      }
+
+      let matches = [];
+      for (let i = 0; i < window.itemDb.length; i++) {
+        const item = window.itemDb[i];
+        let target = fieldType === 'Id' ? String(item.Id) : (fieldType === 'AegisName' ? item.AegisName : item.Name);
+        if (target && target.toLowerCase().includes(val)) {
+          matches.push(target);
+          if (matches.length >= 30) break;
+        }
+      }
+
+      dl.innerHTML = matches.map(m => `<option value="${m}">`).join('');
+    };
+
+    async function loadView(viewName) {
+      document.querySelectorAll('#floating-menu-card .list-group-item').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('onclick').includes(viewName));
+      });
+
+      document.getElementById('floating-menu-card').style.display = 'none';
+
+      const res = await fetch(`/views/${viewName}.html`);
+      const html = await res.text();
+      const viewport = document.getElementById('app-viewport');
+      viewport.innerHTML = html;
+
+      const scripts = viewport.querySelectorAll('script');
+      scripts.forEach(script => {
+        const newScript = document.createElement('script');
+        newScript.textContent = script.textContent;
+        document.body.appendChild(newScript).parentNode.removeChild(newScript);
+      });
+    }
+
+    initSharedDatabase();
+  </script>
+</body>
+</html>

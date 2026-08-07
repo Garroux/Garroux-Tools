@@ -1,0 +1,28 @@
+# Node.js dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Large rAthena Item Database Files (User populated via start.js)
+item_db_equip.yml
+item_db_etc.yml
+item_db_usable.yml
+
+# Local runtime or user-generated barter databases
+barter_db.yml
+
+# Operating System generated files
+.DS_Store
+Thumbs.db
+
+# IDE & Code Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment variables
+.env
+.env.local

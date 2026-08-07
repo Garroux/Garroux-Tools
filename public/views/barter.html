@@ -1,0 +1,250 @@
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2>Barter NPC Manager</h2>
+  <div>
+    <button class="btn btn-outline-primary me-2" onclick="addNewNpc()">+ Add New NPC</button>
+    <button class="btn btn-success" onclick="saveBarterData()">Save to barter_db.yml</button>
+  </div>
+</div>
+
+<div id="npcContainer" class="row g-4"></div>
+
+<script>
+  let barterData = { Header: { Type: 'BARTER_DB', Version: 2 }, Body: [] };
+
+  async function initBarter() {
+    const res = await fetch('/api/barter');
+    const loadedBarter = await res.json();
+    barterData = {
+      Header: (loadedBarter && loadedBarter.Header) || { Type: 'BARTER_DB', Version: 2 },
+      Body: (loadedBarter && Array.isArray(loadedBarter.Body)) ? loadedBarter.Body : []
+    };
+    renderNpcs();
+  }
+
+  function getItemIconUrl(aegisName) {
+    const item = window.itemMapByAegis[aegisName];
+    return (item && item.Id) ? `https://www.divine-pride.net/img/items/item/kRO/${item.Id}` : 'https://via.placeholder.com/24?text=?';
+  }
+
+  function renderNpcs() {
+    const container = document.getElementById('npcContainer');
+    container.innerHTML = '';
+
+    (barterData.Body || []).forEach((npc, npcIdx) => {
+      const card = document.createElement('div');
+      card.className = 'col-12';
+      card.innerHTML = `
+        <div class="card shadow-sm npc-card">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">NPC: ${npc.Name || 'New NPC'}</h5>
+            <button class="btn btn-sm btn-danger" onclick="removeNpc(${npcIdx})">Delete NPC</button>
+          </div>
+          <div class="card-body">
+            <div class="row g-3 mb-3">
+              <div class="col-md-3"><label class="form-label fw-bold">NPC Name</label><input type="text" class="form-control" value="${npc.Name || ''}" oninput="barterData.Body[${npcIdx}].Name = this.value"></div>
+              <div class="col-md-2"><label class="form-label fw-bold">Map</label><input type="text" class="form-control" value="${npc.Map || ''}" oninput="barterData.Body[${npcIdx}].Map = this.value"></div>
+              <div class="col-md-2"><label class="form-label fw-bold">X Coord</label><input type="number" class="form-control" value="${npc.X || 0}" oninput="barterData.Body[${npcIdx}].X = parseInt(this.value, 10) || 0"></div>
+              <div class="col-md-2"><label class="form-label fw-bold">Y Coord</label><input type="number" class="form-control" value="${npc.Y || 0}" oninput="barterData.Body[${npcIdx}].Y = parseInt(this.value, 10) || 0"></div>
+              <div class="col-md-3"><label class="form-label fw-bold">Sprite</label><input type="text" class="form-control" value="${npc.Sprite || ''}" oninput="barterData.Body[${npcIdx}].Sprite = this.value"></div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+              <h6 class="fw-bold text-primary mb-0">Sold Items</h6>
+              <div>
+                <button class="btn btn-sm btn-outline-secondary me-1" onclick="toggleCollapseAll(${npcIdx}, true)">Collapse All</button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="toggleCollapseAll(${npcIdx}, false)">Expand All</button>
+              </div>
+            </div>
+
+            <div id="items-container-${npcIdx}"></div>
+            <button class="btn btn-sm btn-outline-primary mt-2" onclick="addItem(${npcIdx})">+ Add Shop Item</button>
+          </div>
+        </div>`;
+      container.appendChild(card);
+      renderShopItems(npcIdx);
+    });
+  }
+
+  function renderShopItems(npcIdx) {
+    const container = document.getElementById(`items-container-${npcIdx}`);
+    container.innerHTML = '';
+
+    const items = barterData.Body[npcIdx].Items || [];
+    items.forEach((item, itemIdx) => {
+      const itemObj = window.itemMapByAegis[item.Item] || {};
+      const isCollapsed = !!item._collapsed;
+      
+      // Ensures initial Zeny load displays with thousands separators
+      const initialZenyVal = (item.Zeny !== undefined && item.Zeny !== null) ? Number(item.Zeny) : 0;
+      const formattedZeny = initialZenyVal.toLocaleString('en-US');
+
+      const row = document.createElement('div');
+      row.className = 'border rounded p-3 mb-3 bg-light';
+      row.innerHTML = `
+        <div class="row g-2 align-items-center mb-2">
+          <div class="col-md-auto">
+            <button class="btn btn-sm btn-outline-secondary" onclick="toggleItemCollapse(${npcIdx}, ${itemIdx})">
+              ${isCollapsed ? '►' : '▼'}
+            </button>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label form-label-sm mb-1 fw-bold">ID</label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text"><img id="icon-${npcIdx}-${itemIdx}" src="${getItemIconUrl(item.Item)}" class="item-icon"></span>
+              <input type="number" class="form-control" id="id-${npcIdx}-${itemIdx}" list="itemListById" value="${itemObj.Id || ''}" oninput="window.filterDatalist(this, 'Id')" onchange="updateByField(${npcIdx}, ${itemIdx}, null, 'Id', this.value)">
+            </div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label form-label-sm mb-1 fw-bold">Aegis Name</label>
+            <input type="text" class="form-control form-control-sm" id="aegis-${npcIdx}-${itemIdx}" list="itemListByAegis" value="${item.Item || ''}" oninput="window.filterDatalist(this, 'AegisName')" onchange="updateByField(${npcIdx}, ${itemIdx}, null, 'AegisName', this.value)">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label form-label-sm mb-1 fw-bold">Display Name</label>
+            <input type="text" class="form-control form-control-sm" id="name-${npcIdx}-${itemIdx}" list="itemListByName" value="${itemObj.Name || ''}" oninput="window.filterDatalist(this, 'Name')" onchange="updateByField(${npcIdx}, ${itemIdx}, null, 'Name', this.value)">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label form-label-sm mb-1 fw-bold">Zeny Cost</label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text bg-white" title="Zeny">
+                <img src="https://www.divine-pride.net/img/items/item/kRO/670" class="item-icon" style="width: 18px; height: 18px;">
+              </span>
+              <input type="text" class="form-control" value="${formattedZeny}" oninput="updateZeny(${npcIdx}, ${itemIdx}, this)">
+            </div>
+          </div>
+          <div class="col-md-1">
+            <label class="form-label form-label-sm mb-1 fw-bold">Stock</label>
+            <input type="number" class="form-control form-control-sm" value="${item.Stock || 0}" oninput="barterData.Body[${npcIdx}].Items[${itemIdx}].Stock = parseInt(this.value, 10) || 0">
+          </div>
+          <div class="col-md-auto text-end ms-auto">
+            <label class="form-label form-label-sm mb-1 d-block">&nbsp;</label>
+            <button class="btn btn-sm btn-outline-secondary me-1" ${itemIdx === 0 ? 'disabled' : ''} onclick="moveShopItem(${npcIdx}, ${itemIdx}, -1)">▲</button>
+            <button class="btn btn-sm btn-outline-secondary me-1" ${itemIdx === items.length - 1 ? 'disabled' : ''} onclick="moveShopItem(${npcIdx}, ${itemIdx}, 1)">▼</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="removeShopItem(${npcIdx}, ${itemIdx})">Remove</button>
+          </div>
+        </div>
+
+        <div class="ms-4 mt-3 pt-2 border-top ${isCollapsed ? 'd-none' : ''}">
+          <h6 class="fw-bold text-secondary mb-2">Required Items for Trade</h6>
+          <div class="row g-2 mb-1 fw-bold text-muted small">
+            <div class="col-md-2">ID</div>
+            <div class="col-md-3">Aegis Name</div>
+            <div class="col-md-3">Display Name</div>
+            <div class="col-md-1">Amount</div>
+            <div class="col-md-1">Refine</div>
+            <div class="col-md-2 text-end">Order / Delete</div>
+          </div>
+          <div id="req-container-${npcIdx}-${itemIdx}"></div>
+          <button class="btn btn-sm btn-link text-decoration-none p-0 mt-1" onclick="addRequiredItem(${npcIdx}, ${itemIdx})">+ Add Required Item</button>
+        </div>`;
+      container.appendChild(row);
+      if (!isCollapsed) {
+        renderRequiredItems(npcIdx, itemIdx);
+      }
+    });
+  }
+
+  function renderRequiredItems(npcIdx, itemIdx) {
+    const container = document.getElementById(`req-container-${npcIdx}-${itemIdx}`);
+    if (!container) return;
+    container.innerHTML = '';
+
+    const reqItems = barterData.Body[npcIdx].Items[itemIdx].RequiredItems || [];
+    reqItems.forEach((req, reqIdx) => {
+      const itemObj = window.itemMapByAegis[req.Item] || {};
+      const reqRow = document.createElement('div');
+      reqRow.className = 'row g-2 align-items-center mb-1';
+      reqRow.innerHTML = `
+        <div class="col-md-2">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text"><img id="req-icon-${npcIdx}-${itemIdx}-${reqIdx}" src="${getItemIconUrl(req.Item)}" class="item-icon"></span>
+            <input type="number" class="form-control" id="req-id-${npcIdx}-${itemIdx}-${reqIdx}" list="itemListById" value="${itemObj.Id || ''}" oninput="window.filterDatalist(this, 'Id')" onchange="updateByField(${npcIdx}, ${itemIdx}, ${reqIdx}, 'Id', this.value)">
+          </div>
+        </div>
+        <div class="col-md-3"><input type="text" class="form-control form-control-sm" id="req-aegis-${npcIdx}-${itemIdx}-${reqIdx}" list="itemListByAegis" value="${req.Item || ''}" oninput="window.filterDatalist(this, 'AegisName')" onchange="updateByField(${npcIdx}, ${itemIdx}, ${reqIdx}, 'AegisName', this.value)"></div>
+        <div class="col-md-3"><input type="text" class="form-control form-control-sm" id="req-name-${npcIdx}-${itemIdx}-${reqIdx}" list="itemListByName" value="${itemObj.Name || ''}" oninput="window.filterDatalist(this, 'Name')" onchange="updateByField(${npcIdx}, ${itemIdx}, ${reqIdx}, 'Name', this.value)"></div>
+        <div class="col-md-1"><input type="number" class="form-control form-control-sm" value="${req.Amount || 1}" oninput="barterData.Body[${npcIdx}].Items[${itemIdx}].RequiredItems[${reqIdx}].Amount = parseInt(this.value, 10) || 1"></div>
+        <div class="col-md-1"><input type="number" class="form-control form-control-sm" value="${req.Refine || 0}" oninput="barterData.Body[${npcIdx}].Items[${itemIdx}].RequiredItems[${reqIdx}].Refine = parseInt(this.value, 10) || 0"></div>
+        <div class="col-md-2 text-end">
+          <button class="btn btn-sm btn-outline-secondary py-0 me-1" ${reqIdx === 0 ? 'disabled' : ''} onclick="moveRequiredItem(${npcIdx}, ${itemIdx}, ${reqIdx}, -1)">▲</button>
+          <button class="btn btn-sm btn-outline-secondary py-0 me-1" ${reqIdx === reqItems.length - 1 ? 'disabled' : ''} onclick="moveRequiredItem(${npcIdx}, ${itemIdx}, ${reqIdx}, 1)">▼</button>
+          <button class="btn btn-sm btn-outline-danger py-0" onclick="removeRequiredItem(${npcIdx}, ${itemIdx}, ${reqIdx})">×</button>
+        </div>`;
+      container.appendChild(reqRow);
+    });
+  }
+
+  function updateZeny(npcIdx, itemIdx, input) {
+    const rawDigits = input.value.replace(/\D/g, '');
+    const numericVal = parseInt(rawDigits, 10) || 0;
+    barterData.Body[npcIdx].Items[itemIdx].Zeny = numericVal;
+    input.value = numericVal.toLocaleString('en-US');
+  }
+
+  function updateByField(npcIdx, itemIdx, reqIdx, keyType, val) {
+    let item = keyType === 'Id' ? window.itemMapById[val] : (keyType === 'AegisName' ? window.itemMapByAegis[val] : window.itemMapByName[val]);
+    const aegis = item ? item.AegisName : (keyType === 'AegisName' ? val : '');
+    const id = item ? item.Id : (keyType === 'Id' ? val : '');
+    const name = item ? item.Name : (keyType === 'Name' ? val : '');
+
+    if (reqIdx === null) {
+      barterData.Body[npcIdx].Items[itemIdx].Item = aegis;
+      document.getElementById(`id-${npcIdx}-${itemIdx}`).value = id;
+      document.getElementById(`aegis-${npcIdx}-${itemIdx}`).value = aegis;
+      document.getElementById(`name-${npcIdx}-${itemIdx}`).value = name;
+      document.getElementById(`icon-${npcIdx}-${itemIdx}`).src = getItemIconUrl(aegis);
+    } else {
+      barterData.Body[npcIdx].Items[itemIdx].RequiredItems[reqIdx].Item = aegis;
+      document.getElementById(`req-id-${npcIdx}-${itemIdx}-${reqIdx}`).value = id;
+      document.getElementById(`req-aegis-${npcIdx}-${itemIdx}-${reqIdx}`).value = aegis;
+      document.getElementById(`req-name-${npcIdx}-${itemIdx}-${reqIdx}`).value = name;
+      document.getElementById(`req-icon-${npcIdx}-${itemIdx}-${reqIdx}`).src = getItemIconUrl(aegis);
+    }
+  }
+
+  function toggleItemCollapse(npcIdx, itemIdx) {
+    const item = barterData.Body[npcIdx].Items[itemIdx];
+    item._collapsed = !item._collapsed;
+    renderNpcs();
+  }
+
+  function toggleCollapseAll(npcIdx, shouldCollapse) {
+    const items = barterData.Body[npcIdx].Items || [];
+    items.forEach(item => item._collapsed = shouldCollapse);
+    renderNpcs();
+  }
+
+  function moveShopItem(npcIdx, itemIdx, direction) {
+    const items = barterData.Body[npcIdx].Items;
+    const targetIdx = itemIdx + direction;
+    if (targetIdx < 0 || targetIdx >= items.length) return;
+    const temp = items[itemIdx];
+    items[itemIdx] = items[targetIdx];
+    items[targetIdx] = temp;
+    renderNpcs();
+  }
+
+  function moveRequiredItem(npcIdx, itemIdx, reqIdx, direction) {
+    const reqs = barterData.Body[npcIdx].Items[itemIdx].RequiredItems;
+    const targetIdx = reqIdx + direction;
+    if (targetIdx < 0 || targetIdx >= reqs.length) return;
+    const temp = reqs[reqIdx];
+    reqs[reqIdx] = reqs[targetIdx];
+    reqs[targetIdx] = temp;
+    renderNpcs();
+  }
+
+  function addNewNpc() { barterData.Body.push({ Name: "new_barter_npc", Map: "prontera", X: 150, Y: 150, Direction: "South", Sprite: "1_etc_01", Items: [] }); renderNpcs(); }
+  function removeNpc(i) { barterData.Body.splice(i, 1); renderNpcs(); }
+  function addItem(i) { barterData.Body[i].Items = barterData.Body[i].Items || []; barterData.Body[i].Items.push({ Index: barterData.Body[i].Items.length, Item: "", RequiredItems: [] }); renderNpcs(); }
+  function removeShopItem(i, j) { barterData.Body[i].Items.splice(j, 1); renderNpcs(); }
+  function addRequiredItem(i, j) { barterData.Body[i].Items[j].RequiredItems = barterData.Body[i].Items[j].RequiredItems || []; barterData.Body[i].Items[j].RequiredItems.push({ Index: barterData.Body[i].Items[j].RequiredItems.length, Item: "", Amount: 1 }); renderNpcs(); }
+  function removeRequiredItem(i, j, k) { barterData.Body[i].Items[j].RequiredItems.splice(k, 1); renderNpcs(); }
+
+  async function saveBarterData() {
+    const res = await fetch('/api/barter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(barterData) });
+    const data = await res.json();
+    alert(data.message || 'Error saving file');
+  }
+
+  initBarter();
+</script>
